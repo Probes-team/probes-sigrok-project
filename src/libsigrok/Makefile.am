@@ -901,7 +901,8 @@ tests_main_SOURCES = \
 	tests/trigger.c \
 	tests/analog.c \
 	tests/conv.c \
-	tests/dreamsourcelab_dslogic.c
+	tests/dreamsourcelab_dslogic.c \
+	tests/wch_driver_windows.c
 
 tests_main_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DDSLOGIC_TEST_FIXTURE_DIR='"$(abs_srcdir)/tests/fixtures/dreamsourcelab-dslogic"'

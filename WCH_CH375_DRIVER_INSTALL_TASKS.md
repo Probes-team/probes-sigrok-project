@@ -38,19 +38,19 @@
 - [x] 在 `wch_driver_windows.c` 中大小写不敏感匹配 `USB\\VID_1A86&PID_5537`，允许实例 ID 的序列号后缀，并避免把 `VID_1A86&PID_8025` 误判为 CH375。
 - [x] 在 `wch_driver_windows.c` 中读取服务名、驱动提供商/版本和 ConfigMgr problem code；只在服务为 `CH375_A64` 且设备状态正常时返回 `READY`。
 - [x] 在 `wch_driver_windows.c` 中实现 `NO_DEVICE`、`READY`、`MISSING`、`OTHER` 和 `ERROR` 状态；查询失败或状态不确定时不得降级为 `MISSING`。
-- [x] 对已绑定其它服务的设备返回 `OTHER`，禁止自动卸载、替换或重绑定现有第三方驱动。
+- [x] 对已绑定其它服务的设备返回 `OTHER`，并纳入统一的固定 INF 强制重绑流程；只允许作用于固定 `USB\VID_1A86&PID_5537`，不得影响其它设备。
 - [x] 新增非 Windows 空实现（可放在同一文件的条件编译分支，或新增 `wch_driver_windows_stub.c`），保证 Linux/macOS 构建不引入 Windows 头文件或符号。
 - [x] 为 SetupAPI、Configuration Manager 和安装器调用所需的 Windows 库补充构建链接声明，位置按当前工程约定修改 `src/libsigrok/Makefile.am` 或对应 configure 条件。
-- [ ] 在 `src/libsigrok/src/hardware/wch-ch32h417/` 增加 mock/injected PnP 测试接口，避免普通单元测试依赖真实 USB 设备或管理员权限。
-- [ ] 为无设备、缺少驱动、`CH375_A64` 正常、其它服务、problem code、API 错误和大小写/实例后缀分别增加测试用例，测试文件放在 `src/libsigrok/tests/` 或当前硬件测试约定目录。
+- [ ] 在 `src/libsigrok/src/hardware/wch-ch32h417/` 增加可注入的 PnP/安装测试接口，避免单元测试依赖真实 USB 设备或管理员权限。
+- [x] 增加统一状态机和失败提示映射测试，覆盖 `MISSING`/`OTHER`/`ERROR` 都必须安装、最终 `READY` 静默、非 `READY` 必须提示。
 
 ## D. 扫描流程接入
 
 - [x] 修改 `src/libsigrok/src/hardware/wch-ch32h417/api.c`：在 `ch375_init()` 之前调用 Windows PnP 探测；非 Windows 保持原有行为。
-- [x] 修改 `api.c`：`NO_DEVICE` 直接结束该 driver 扫描，`READY` 进入现有 `CH375DLL64.DLL` 扫描，`OTHER`/`ERROR` 记录原因后结束。
-- [x] 修改 `api.c`：只有 PnP 返回 `MISSING` 且设备确实在场时才调用安装接口；不得因为 `CH375OpenDevice()` 失败而无条件安装。
+- [x] 修改 `api.c`：`NO_DEVICE` 直接结束该 driver 扫描，`READY` 进入现有 `CH375DLL64.DLL` 扫描，`MISSING`/`OTHER`/`ERROR` 进入统一恢复流程。
+- [x] 修改 `api.c`：只在 PnP 明确返回非 `READY` 设备状态时调用安装接口；不得因为 `CH375OpenDevice()` 失败而无条件安装。
 - [x] 修改 `api.c`：增加进程内或 `sr_context` 内的一次性安装尝试保护，确保同一次扫描流程最多触发一次 UAC；取消、超时或失败后不循环重试。
-- [x] 修改 `api.c`：安装器返回后重新执行 PnP 探测；只有 `READY` 才继续枚举 CH375 设备，仍为 `MISSING`/`OTHER`/`ERROR` 则结束扫描并记录结果。
+- [x] 修改 `api.c`：安装器返回后有界轮询 PnP 探测；只有 `READY` 才继续枚举 CH375 设备，仍为 `MISSING`/`OTHER`/`ERROR` 则结束扫描并显示一次失败原因。
 - [x] 修改 `api.c`：保持 `SR_CONF_CONN` 过滤语义；指定非 CH375 连接或没有匹配设备时不得触发安装器。
 - [x] 检查 `src/libsigrok/src/hardware/wch-ch32h417/ch375_wrapper.c`：确认 DLL 仍从包内固定目录加载，且不把系统安装目录作为隐式驱动来源。
 - [x] 检查 `src/libsigrok/src/hardware/wch-ch32h417/ch375_wrapper.h` 和 `protocol.h`：补充必要的错误/状态声明，但不把 Windows 安装逻辑塞入协议层。
@@ -59,14 +59,14 @@
 ## E. 受限提权安装器
 
 - [x] 新增受限 helper 的源码目录，例如 `tools/wch-driver-installer/`，只接受内置 manifest entry ID，不接受任意外部 INF、目录或命令行拼接内容。
-- [ ] 在 helper 中重新解析包根目录、读取 `driver-manifest.json`、校验载荷哈希和固定相对路径，再执行安装；校验失败不得调用 `pnputil` 或 WCH 安装器。
-- [ ] 在 helper 中优先验证 WCH `SETUP.EXE /S` 的真实静默参数；若不能稳定安装 `CH375WDM.INF`，改用固定路径的 `pnputil.exe /add-driver ... /install`。
+- [x] 在 helper 中重新解析包根目录、读取 `driver-manifest.json`、校验载荷哈希和固定相对路径，再执行安装；校验失败不得调用安装 API 或 WCH 安装器。
+- [x] 在 helper 中执行固定 WCH `SETUP.EXE /S`，随后通过动态加载的系统 `UpdateDriverForPlugAndPlayDevicesW` 对固定硬件 ID 和固定 `CH375WDM.INF` 执行强制、非交互更新。
 - [ ] 为 helper 增加 x64 构建目标、版本信息和最小权限设计；不得把 `sigrok-cli.exe` 本身作为提权后的长期运行进程。
 - [x] 在 `src/libsigrok/src/hardware/wch-ch32h417/wch_driver_windows.c` 中使用 `ShellExecuteExW` 的 `runas` verb 启动 helper，只传递固定 entry ID/受保护参数。
 - [x] 设置 helper 工作目录为包内 `driver-install/wch-ch375/x64/`，不依赖 PATH 或当前工作目录。
-- [ ] 等待 helper 退出并实现明确超时；处理 `ERROR_CANCELLED`、启动失败、超时、非零退出码、签名失败和需要重启/重新插拔的返回状态。
+- [x] 等待 helper 退出并实现明确超时；把 `ERROR_CANCELLED`、启动失败、超时、非零退出码和最终未就绪映射为结构化结果。
 - [ ] 记录安装器路径、entry ID、退出码和二次 PnP 探测结果；不得记录完整用户目录、序列号或其它敏感信息。
-- [x] 验证 UAC 只由 Windows `runas` 产生，不增加 `MessageBox`、自定义 GUI、Webview、stdin 确认或 Extension 回调。
+- [x] 验证 UAC 只由 Windows `runas` 产生，不增加 Webview、stdin 确认或 Extension 回调；失败提示由 Sigrok 父进程使用 `MessageBoxW` 显示一次。
 
 ## F. 构建与本地验证
 
@@ -82,11 +82,11 @@
 - [ ] 在没有安装 U3LogicAnalyzer 完整上位机的干净 VM 中插入 `VID_1A86&PID_5537`，确认初始没有 `CH375_A64`，并保存 `pnputil /enum-devices`/`Get-PnpDevice` 证据。
 - [ ] 在上述状态执行 `sigrok-cli -d wch-ch32h417 --scan`，确认只出现一次 Windows UAC，且没有 Sigrok 自定义提示。
 - [ ] 接受 UAC 后确认 `CH375_A64` 绑定成功、设备重新枚举，且同一次扫描能发现 `CH32H417 Logic Analyzer`；若系统要求重新插拔，记录实际行为并调整验收标准。
-- [x] 取消 UAC，确认扫描干净退出、不重复弹窗、不死循环，日志包含取消/失败原因。
+- [ ] 取消 UAC，确认出现一次可见失败提示，扫描不重复弹窗、不死循环。
 - [x] 再次扫描已成功安装的设备，确认不再启动安装器。
 - [ ] 测试设备未插入，确认不启动安装器。
-- [ ] 测试设备已绑定 `CH375_A64` 但存在 problem code，确认不把异常状态误判为正常或无限安装。
-- [ ] 测试设备已绑定其它驱动，确认返回 `OTHER`、不替换现有绑定、不启动安装器。
+- [ ] 测试设备存在 problem code，确认进入统一强制更新流程；成功静默，失败可见且不无限安装。
+- [ ] 测试设备已绑定其它驱动，确认进入统一强制更新流程且最终绑定 `CH375_A64`；失败时可见。
 - [ ] 删除/篡改包内一个驱动文件或 manifest 哈希，确认 helper 拒绝执行并记录校验失败。
 - [ ] 测试 CAT 无效、驱动签名失败、权限不足、安装器非零退出、超时和需要重启等结果，确认扫描不会崩溃或重复提权。
 - [ ] 在安装成功、取消和失败三种状态下分别执行 `pnputil /enum-drivers` 与 `Get-PnpDevice`，保存服务名、problem code、驱动版本和最终设备状态。
@@ -95,7 +95,7 @@
 
 - [ ] `third_party/wch-ch375/` 中完整驱动载荷、manifest、来源、哈希和再分发许可齐全。
 - [ ] `driver-install/wch-ch375/x64/` 的所有文件均由 package manifest 覆盖，CAT 签名验证通过。
-- [ ] Windows PnP 探测、一次性 UAC、安装后重新枚举和失败语义测试全部通过。
+- [ ] Windows PnP 探测、一次性 UAC、安装后重新枚举、强制重绑和失败可见性测试全部通过。
 - [ ] 已确认不修改 Extension，且普通 `--version`/`--list-drivers` 不会触发安装流程。
 - [ ] 干净 Windows x64 VM 通过 G 节全部验收项，测试证据可追溯。
 - [ ] 更新 `README.md` 或新增面向维护者的文档，说明 CH375 驱动载荷、许可、安装行为和已知的重新插拔/重启要求。
@@ -114,7 +114,9 @@
 - `.work/wch-driver-installer/wch-driver-installer.exe`：使用
   `x86_64-w64-mingw32-gcc` 生成；`objdump -f` 报告 `pei-x86-64`。
 
-## 最新实机证据（2026-08-30）
+## 历史实机证据（2026-08-30，旧版本行为）
+
+以下证据记录的是“取消 UAC 后仅写日志”的旧版本行为，已被当前方案替代。
 
 - 测试包：`dist/probes-sigrok-ch375-test-20260830/probes-sigrok/`，由修复
   `CM_Get_DevNode_Status` 输出参数后的最新 Windows x64 构建生成。

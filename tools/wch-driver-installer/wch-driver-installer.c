@@ -12,8 +12,19 @@
 #include "driver_manifest_data.h"
 
 #define WCH_ENTRY_ID L"wch-ch375-x64"
+#define WCH_HARDWARE_ID L"USB\\VID_1A86&PID_5537"
 #define WCH_INSTALL_TIMEOUT_MS 120000
+#define WCH_FORCE_UPDATE_TIMEOUT_MS 10000
+#define WCH_FORCE_UPDATE_INTERVAL_MS 500
+#define INSTALLFLAG_FORCE 0x00000001
+#define INSTALLFLAG_NONINTERACTIVE 0x00000004
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+
+#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
+#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
+#endif
+
+typedef BOOL (WINAPI *update_driver_fn)(HWND, LPCWSTR, LPCWSTR, DWORD, PBOOL);
 
 static int append_path(wchar_t *path, size_t capacity, const wchar_t *suffix)
 {
@@ -101,6 +112,54 @@ static int verify_payload(const wchar_t *driver_root)
 	return 1;
 }
 
+static int force_update_driver(const wchar_t *driver_root)
+{
+	wchar_t inf_path[MAX_PATH];
+	wchar_t newdev_path[MAX_PATH];
+	HMODULE newdev;
+	FARPROC procedure;
+	update_driver_fn update_driver;
+	BOOL reboot_required = FALSE;
+	DWORD length;
+	DWORD started;
+	int ok = 0;
+
+	wcsncpy(inf_path, driver_root, ARRAY_SIZE(inf_path));
+	inf_path[ARRAY_SIZE(inf_path) - 1] = L'\0';
+	if (!append_path(inf_path, ARRAY_SIZE(inf_path), L"\\x64\\CH375WDM.INF"))
+		return 0;
+	length = GetSystemDirectoryW(newdev_path, ARRAY_SIZE(newdev_path));
+	if (!length || length >= ARRAY_SIZE(newdev_path) ||
+		!append_path(newdev_path, ARRAY_SIZE(newdev_path), L"\\newdev.dll"))
+		return 0;
+	newdev = LoadLibraryExW(newdev_path, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	if (!newdev)
+		return 0;
+	procedure = GetProcAddress(newdev,
+		"UpdateDriverForPlugAndPlayDevicesW");
+	if (!procedure)
+		goto done;
+	if (sizeof(update_driver) != sizeof(procedure))
+		goto done;
+	memcpy(&update_driver, &procedure, sizeof(update_driver));
+	started = GetTickCount();
+	for (;;) {
+		if (update_driver(NULL, WCH_HARDWARE_ID, inf_path,
+			INSTALLFLAG_FORCE | INSTALLFLAG_NONINTERACTIVE,
+			&reboot_required)) {
+			ok = 1;
+			break;
+		}
+		if (GetTickCount() - started >= WCH_FORCE_UPDATE_TIMEOUT_MS)
+			break;
+		Sleep(WCH_FORCE_UPDATE_INTERVAL_MS);
+	}
+
+done:
+	FreeLibrary(newdev);
+	return ok;
+}
+
 int wmain(int argc, wchar_t **argv)
 {
 	wchar_t root[MAX_PATH];
@@ -111,6 +170,7 @@ int wmain(int argc, wchar_t **argv)
 	PROCESS_INFORMATION process_info;
 	DWORD exit_code;
 	DWORD wait_result;
+	int setup_succeeded;
 
 	if (argc != 2 || wcscmp(argv[1], WCH_ENTRY_ID) != 0)
 		return 10;
@@ -147,5 +207,8 @@ int wmain(int argc, wchar_t **argv)
 		return 15;
 	}
 	CloseHandle(process_info.hProcess);
-	return exit_code == 0 ? 0 : 16;
+	setup_succeeded = exit_code == 0;
+	if (!force_update_driver(root))
+		return setup_succeeded ? 18 : 16;
+	return 0;
 }

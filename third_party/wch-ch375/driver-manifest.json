@@ -6,12 +6,17 @@
   "architecture": "amd64",
   "hardwareIds": ["USB\\VID_1A86&PID_5537"],
   "acceptableServices": ["CH375_A64"],
-  "replacementPolicy": "missing-only",
+  "replacementPolicy": "missing-other-error-force",
   "install": {
-    "method": "vendor-setup",
+    "method": "vendor-setup-and-force-update",
     "executable": "SETUP.EXE",
     "arguments": "/S",
-    "workingDirectory": "."
+    "workingDirectory": ".",
+    "forceUpdate": {
+      "hardwareId": "USB\\VID_1A86&PID_5537",
+      "inf": "CH375WDM.INF",
+      "installFlags": ["force", "noninteractive"]
+    }
   },
   "files": [
     {

@@ -91,15 +91,10 @@ static GSList *scan(struct sr_dev_driver *di, GSList *options)
 	driver_state = wch_driver_probe();
 	if (driver_state == WCH_DRIVER_NO_DEVICE)
 		return std_scan_complete(di, devices);
-	if (driver_state == WCH_DRIVER_OTHER || driver_state == WCH_DRIVER_ERROR)
+	if (driver_state != WCH_DRIVER_READY)
+		driver_state = wch_driver_recover(driver_state);
+	if (driver_state != WCH_DRIVER_READY)
 		return std_scan_complete(di, devices);
-	if (driver_state == WCH_DRIVER_MISSING) {
-		if (wch_driver_install() != SR_OK)
-			return std_scan_complete(di, devices);
-		driver_state = wch_driver_probe();
-		if (driver_state != WCH_DRIVER_READY)
-			return std_scan_complete(di, devices);
-	}
 	if (ch375_init() != SR_OK) {
 		sr_err("Packaged CH375DLL64.DLL is unavailable");
 		return std_scan_complete(di, devices);

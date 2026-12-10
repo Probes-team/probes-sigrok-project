@@ -55,5 +55,6 @@ Suite *suite_trigger(void);
 Suite *suite_analog(void);
 Suite *suite_conv(void);
 Suite *suite_dreamsourcelab_dslogic(void);
+Suite *suite_wch_driver_windows(void);
 
 #endif

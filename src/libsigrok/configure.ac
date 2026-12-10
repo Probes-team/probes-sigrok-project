@@ -199,6 +199,7 @@ AS_CASE([$host_os], [mingw*], [
 	SR_PREPEND([SR_EXTRA_LIBS], [-lsetupapi])
 	SR_PREPEND([SR_EXTRA_LIBS], [-lcfgmgr32])
 	SR_PREPEND([SR_EXTRA_LIBS], [-lshell32])
+	SR_PREPEND([SR_EXTRA_LIBS], [-luser32])
 ])
 
 # libm (the standard math library) is always needed.
