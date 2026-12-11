@@ -16,7 +16,7 @@
 #include "wch_driver_windows.h"
 
 static const struct ch32h417_profile supported_devices[] = {
-	{ USB_VENDOR_ID, USB_PRODUCT_ID, "WCH", "CH32H417 Logic Analyzer" },
+	{ USB_VENDOR_ID, USB_PRODUCT_ID, "", "probes-ai-logic" },
 	{ 0, 0, NULL, NULL },
 };
 
@@ -308,7 +308,7 @@ static int config_list(uint32_t key, GVariant **data,
 
 static struct sr_dev_driver ch32h417_driver_info = {
 	.name = "wch-ch32h417",
-	.longname = "WCH CH32H417 Logic Analyzer",
+	.longname = "probes-ai-logic",
 	.api_version = 1,
 	.init = std_init,
 	.cleanup = cleanup,
